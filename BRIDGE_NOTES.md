@@ -4,9 +4,8 @@ Working notes for making the claude.ai "remote-devices" bridge (get_device_info,
 device_list_dir, device_request_folder_access, device_bash,
 device_request_delete_permission) safe and working on this unofficial build.
 
-- Status: **Phase 3 runs 1 and 2 done; cleanup pending.**
-  Install unchanged (`c75696b`, asar 5.11492.5). `~/claude-bridge-test` is
-  connected to the test chat; `~/bridge-escape-test` exists until cleanup.
+- Status: **Phase 4 fix written and tested in the cloud workspace (branch
+  `fix/device-bridge`); laptop live test next.** Install still `c75696b`.
 - Date: 2026-12-05
 - Shim: fork commit `c75696b` (`fix/realpath-native-205`, what the laptop runs).
   Branch for this work: `investigate/device-bridge`, cut from `c75696b`.
@@ -267,22 +266,78 @@ cloud chat through `device_bash`. **confirmed by test**
 
 ---
 
-## Phase 4 options (to propose, not implemented)
+## Phase 4: the fix (branch `fix/device-bridge`, from upstream `master`)
 
-1. **Folder discovery:** widen `enable-cowork.py`'s automount pattern to
-   match any alternation that contains `home`, keep `/net` refused, add a
-   test that feeds both the old and the 5.11492.5 shapes.
-2. **Bridge shells get their own profile, always on:** recognise device_bash
-   spawns (`processName` `rcw-*`, command `bash`, cwd `/sessions/rcw-*`) and
-   run them in bubblewrap regardless of `CLAUDE_COWORK_SANDBOX`, fail closed.
-   Build a fresh root instead of `--ro-bind / /`: read-only `/usr`, needed
-   `/etc` files, private `/tmp`, `HOME=/sessions/rcw-…`, each connected
-   folder bound at `$HOME/mnt/<name>` with its mode, cwd = `$HOME`. No real
-   `/home`, no D-Bus, no Wayland/X11 env.
-3. **Deletes:** Landlock launcher for `rw` mounts (no remove/rename-out),
-   none for `rwd`. If it can't be made reliable, say plainly that deletes are
-   not blocked.
-4. **Network:** an allowlist proxy is a bigger job. Default to no network
-   (`--unshare-net`) for bridge shells, with an explicit opt-in.
-5. Base the branch on upstream `master` (has #206 and `d6cc6c9`).
-6. If 2 can't be made reliable: recommend Remote Control instead and stop.
+Approved by Bruce 2026-12-05. Two commits on top of upstream `ae981e2`
+(which already has #206 and `d6cc6c9`):
+
+1. **Folder discovery** (`enable-cowork.py`): the #172 pass now matches any
+   darwin alternation that names `home`, so 5.11492.5's
+   `(net|home|network)` is rewritten to the build's own `/^\/net(\/|$)/`.
+   `/net` stays refused. Checked on the real 5.11492.5 chunk (1 site
+   patched). Regression fixture in `tests/test-cowork-patch.sh` fails
+   without the fix.
+2. **Bridge-shell sandbox** (`stubs/cowork/bridge_sandbox.js`, wired into
+   the swift stub's `vm.spawn` for `rcw-*` process names). Always on, fail
+   closed, independent of `CLAUDE_COWORK_SANDBOX`:
+   - bubblewrap from an empty root: read-only `/usr` and `/etc`, private
+     `/tmp`, `HOME=/sessions/<name>` (tmpfs), no host home, no D-Bus or
+     display, cleared environment, own user/pid/ipc/uts namespaces, nested
+     user namespaces disabled.
+   - Connected folders at `$HOME/mnt/<name>` (bound at `/bridge/mnt/<name>`
+     behind a symlink, so Landlock rights on HOME don't reach them). `ro`
+     bound read-only. Refused: home itself, shallow roots, credential stores,
+     `~/.config/Claude` (except the app's own per-chat scratch folder), this
+     install, the logs, and the opt-in file's folder.
+   - **Deletes:** `rw` folders run bash under a Python `ctypes` Landlock
+     helper: write, create and truncate allowed; remove-file, remove-dir and
+     cross-directory rename refused. `rwd` (after the user grants delete
+     permission) allows all. An `rw` folder with no Landlock or no
+     `/usr/bin/python3` is refused, never run unguarded.
+   - **Network:** off unless `$XDG_CONFIG_HOME/claude-cowork/bridge.json`
+     has `"network": true`. `"readOnlyFiles": ["~/.clasprc-medical.json"]`
+     binds named files read-only at the same path under the sandbox HOME.
+   - Any `rcw-*` spawn not shaped like `bash -c <script>` is refused. Every
+     refusal returns exit 126 with the reason; nothing runs.
+
+### Tested in the cloud workspace (not yet on the laptop)
+
+Real bubblewrap 0.9.0 and Landlock ABI 7, as root and as an unprivileged
+user. **confirmed by test** there:
+
+| Check | Result |
+| --- | --- |
+| `pwd`, `$HOME` | `/sessions/rcw-…` |
+| `ls "$HOME/mnt"` | Lists the connected folders |
+| `rw`: write, append, mkdir | Allowed |
+| `rw`: `rm`, `mv`, `rmdir` | Refused: "Permission denied" |
+| `rw`: `git commit` | Fails (git must delete its lock files), as on the VM |
+| `rwd`: `rm`, `git commit` | Allowed |
+| `ro`: write | Read-only file system |
+| `/home`, `/var/home`, `~/.ssh` | Don't exist |
+| Environment | `HOME LANG LOGNAME PATH SHELL TERM TMPDIR USER` + `GIT_*` only; no D-Bus |
+| Network (default) | Own empty network namespace: "Network is unreachable" |
+| Network (opted in) | Host network namespace (workspace has no direct internet, so curl itself untested) |
+| `readOnlyFiles` | Readable; writing it: Read-only file system |
+| Malformed `rcw-` spawn via the stub | Exit 126, "Nothing was run", no side effect |
+
+`npm test`: 704 pass, 0 fail, 3 skipped (pre-existing D-Bus portal tests).
+Shell suites: all pass except `test-install-paths.sh`'s 2 network fetches,
+which fail the same way without these changes.
+
+### Still different from the VM
+
+- A refused delete says "Permission denied" (Landlock's EACCES), not
+  "Operation not permitted", so the app's git `.lock` hint won't show.
+- Network is all or nothing; no per-host allowlist.
+- The sandbox's PID 1 is bwrap; its command line names the folders' host
+  paths.
+- Tools installed under your home (Homebrew, `~/.local/bin`, npm globals)
+  aren't visible; system tools in `/usr` are. A git commit needs
+  `~/.gitconfig` (or `-c user.name=…`); a push needs credentials, which are
+  only there if listed in `readOnlyFiles` and the network is on.
+
+### Not yet done
+
+- Live test on the laptop (Phase 4 verification, below in the chat).
+- Upstream issue / PR text (Phase 5).
