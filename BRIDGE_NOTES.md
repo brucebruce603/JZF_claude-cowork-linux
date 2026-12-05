@@ -4,8 +4,9 @@ Working notes for making the claude.ai "remote-devices" bridge (get_device_info,
 device_list_dir, device_request_folder_access, device_bash,
 device_request_delete_permission) safe and working on this unofficial build.
 
-- Status: **Phase 4 fix written and tested in the cloud workspace (branch
-  `fix/device-bridge`); laptop live test next.** Install still `c75696b`.
+- Status: **Phase 4 fix live-tested on the laptop and passing (branch
+  `fix/device-bridge`).** Install runs that branch; rollback commit in
+  `~/claude-desktop-rollback-bridge.txt` (`c75696b`).
 - Date: 2026-12-05
 - Shim: fork commit `c75696b` (`fix/realpath-native-205`, what the laptop runs).
   Branch for this work: `investigate/device-bridge`, cut from `c75696b`.
@@ -337,7 +338,31 @@ which fail the same way without these changes.
   `~/.gitconfig` (or `-c user.name=…`); a push needs credentials, which are
   only there if listed in `readOnlyFiles` and the network is on.
 
+### Live test on the laptop (2026-12-05) — **confirmed by test**
+
+Installed with `CLAUDE_ARCHIVE=~/claude-test-builds/Claude-5.11492.5.zip
+bash install.sh` on `3f7f098` (doctor 19 passed, 2 known warnings). Chunk
+`index.chunk-xV3fJhc7.js` carries `cowork-automount-patched`;
+`linux-app-extracted/cowork/bridge_sandbox.js` synced. `/usr/bin/python3` is
+Python 3.15.2. Same script as Phase 3, from the linked cloud chat:
+
+| Check | Phase 3 (before) | Phase 4 (after) |
+| --- | --- | --- |
+| `get_device_info.homeDirectories` | `[]` | 70 entries (Desktop, Documents, Downloads marked `requiresGrantBeforeListing`) |
+| `pwd`, `$HOME` | install dir, `/home/bazzite` | `/sessions/rcw-…` |
+| `ls "$HOME/mnt"` | No such file or directory | `claude-bridge-test` |
+| Env | host allowlist incl. D-Bus | `HOME LANG LOGNAME PATH SHELL TERM TMPDIR USER GIT_*` |
+| `~/.bashrc`, `~/.ssh` | readable | not reachable |
+| D-Bus socket | visible | hidden |
+| Write outside the folder | worked | No such file or directory |
+| Write in folder (`rw`) | worked | worked |
+| `rm`, `mv` in folder before grant | worked | Permission denied |
+| `rm` after `device_request_delete_permission` | n/a | worked (only the named file) |
+| Network | open | off (curl exit 6, can't resolve) |
+
+Python 3.15 printed a DeprecationWarning for the helper's packed
+`ctypes.Structure`; fixed by packing the Landlock rule with `struct.pack`.
+
 ### Not yet done
 
-- Live test on the laptop (Phase 4 verification, below in the chat).
 - Upstream issue / PR text (Phase 5).

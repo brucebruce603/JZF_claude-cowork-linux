@@ -91,7 +91,7 @@ const ALLOWED_APP_ENV_RE = /^GIT_(OPTIONAL_LOCKS|CONFIG_COUNT|CONFIG_KEY_\d{1,2}
 // Kept as a string so it needs no file on disk inside app.asar. Syscall
 // numbers 444-446 are the same on x86_64 and aarch64.
 const LANDLOCK_HELPER = String.raw`
-import ctypes, json, os, sys
+import ctypes, json, os, struct, sys
 spec = json.loads(sys.argv[1]); argv = sys.argv[2:]
 def die(msg):
     sys.stderr.write("[bridge-sandbox] " + msg + "\n"); sys.stderr.flush(); os._exit(126)
@@ -113,9 +113,6 @@ NODELETE = WRITE | MAKE | TRUNC
 DEVICE = WRITE | TRUNC
 class Attr(ctypes.Structure):
     _fields_ = [("handled_access_fs", ctypes.c_uint64)]
-class Beneath(ctypes.Structure):
-    _pack_ = 1
-    _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
 attr = Attr(HANDLED)
 rfd = libc.syscall(444, ctypes.byref(attr), ctypes.c_size_t(ctypes.sizeof(attr)), ctypes.c_uint32(0))
 if rfd < 0:
@@ -123,8 +120,9 @@ if rfd < 0:
 def allow(p, rights):
     fd = os.open(p, os.O_PATH | os.O_CLOEXEC)
     try:
-        rule = Beneath(rights & HANDLED, fd)
-        if libc.syscall(445, ctypes.c_int(rfd), ctypes.c_int(1), ctypes.byref(rule), ctypes.c_uint32(0)) != 0:
+        # struct landlock_path_beneath_attr is packed: u64 + s32, 12 bytes.
+        rule = ctypes.create_string_buffer(struct.pack("=Qi", rights & HANDLED, fd), 12)
+        if libc.syscall(445, ctypes.c_int(rfd), ctypes.c_int(1), rule, ctypes.c_uint32(0)) != 0:
             die("landlock_add_rule failed for " + p + ": " + os.strerror(ctypes.get_errno()))
     finally:
         os.close(fd)
