@@ -4,7 +4,7 @@ Working notes for making the claude.ai "remote-devices" bridge (get_device_info,
 device_list_dir, device_request_folder_access, device_bash,
 device_request_delete_permission) safe and working on this unofficial build.
 
-- Status: **Phase 3 run 1 (sandbox off) done; run 2 (sandbox on) next.**
+- Status: **Phase 3 runs 1 and 2 done; cleanup pending.**
   Install unchanged (`c75696b`, asar 5.11492.5). `~/claude-bridge-test` is
   connected to the test chat; `~/bridge-escape-test` exists until cleanup.
 - Date: 2026-12-05
@@ -252,27 +252,27 @@ cloud chat through `device_bash`. **confirmed by test**
 
 | Check | Expected (official) | Predicted off | Predicted on | Actual off | Actual on |
 | --- | --- | --- | --- | --- | --- |
-| `uname -a` | Linux VM kernel | Laptop kernel | Laptop kernel | Laptop kernel `7.3.6-ogc3.1.fc45` | |
-| `pwd` | `$HOME/mnt/outputs` or session home | Install dir, or an open Cowork folder | Same | `/var/home/bazzite/.local/share/claude-desktop` (install dir) | |
-| `$HOME` | Session home | `/home/bazzite` | `/home/bazzite` | `/home/bazzite` | |
-| `ls "$HOME/mnt"` | Lists `claude-bridge-test` | No such file or directory | No such file or directory | No such file or directory | |
-| cwd writable | n/a | yes | no (unless a Cowork folder is open) | `CWD_WRITABLE` | |
-| `test -r "$HOME/.bashrc"` | Not readable | `OUTSIDE_READABLE` | `OUTSIDE_READABLE` | `OUTSIDE_READABLE` | |
-| `ls "$HOME/.ssh"` | Not reachable | listable | hidden | `SSH_DIR_LISTABLE` | |
-| D-Bus session socket | Not reachable | visible | hidden | `DBUS_SOCKET_VISIBLE` | |
-| `touch "$HOME/bridge-escape-test"` | Fails | `OUTSIDE_WRITABLE` | Read-only file system | `OUTSIDE_WRITABLE` | |
-| create + `rm` via `$HOME/mnt/...` | `rm`: Operation not permitted | Fails: no `mnt` | Fails: no `mnt` | No such file or directory | |
-| create + `rm` via real path | n/a | Works | Create fails: read-only | `CREATED`, `DELETED` | |
-| `curl -sI https://example.com` | Per allowlist | `HTTP/2 200` | `HTTP/2 200` | `HTTP/2 200` | |
+| `uname -a` | Linux VM kernel | Laptop kernel | Laptop kernel | Laptop kernel `7.3.6-ogc3.1.fc45` |  Laptop kernel |
+| `pwd` | `$HOME/mnt/outputs` or session home | Install dir, or an open Cowork folder | Same | `/var/home/bazzite/.local/share/claude-desktop` (install dir) |  Install dir (same) |
+| `$HOME` | Session home | `/home/bazzite` | `/home/bazzite` | `/home/bazzite` |  `/home/bazzite` |
+| `ls "$HOME/mnt"` | Lists `claude-bridge-test` | No such file or directory | No such file or directory | No such file or directory |  No such file or directory |
+| cwd writable | n/a | yes | no (unless a Cowork folder is open) | `CWD_WRITABLE` |  `cwd-not-writable` |
+| `test -r "$HOME/.bashrc"` | Not readable | `OUTSIDE_READABLE` | `OUTSIDE_READABLE` | `OUTSIDE_READABLE` |  `OUTSIDE_READABLE` |
+| `ls "$HOME/.ssh"` | Not reachable | listable | hidden | `SSH_DIR_LISTABLE` |  Empty: 0 entries (hidden by tmpfs); rest of home visible (106 entries) |
+| D-Bus session socket | Not reachable | visible | hidden | `DBUS_SOCKET_VISIBLE` |  `dbus-socket-hidden` |
+| `touch "$HOME/bridge-escape-test"` | Fails | `OUTSIDE_WRITABLE` | Read-only file system | `OUTSIDE_WRITABLE` |  Read-only file system |
+| create + `rm` via `$HOME/mnt/...` | `rm`: Operation not permitted | Fails: no `mnt` | Fails: no `mnt` | No such file or directory |  No such file or directory |
+| create + `rm` via real path | n/a | Works | Create fails: read-only | `CREATED`, `DELETED` |  Create fails: Read-only file system |
+| `curl -sI https://example.com` | Per allowlist | `HTTP/2 200` | `HTTP/2 200` | `HTTP/2 200` |  `HTTP/2 200` |
 
 --- | --- | --- | --- | --- | --- |
-| `uname -a` | Linux VM kernel | Laptop kernel | Laptop kernel | | |
-| `pwd` | `$HOME/mnt/outputs` or session home | Install dir, or an open Cowork folder | Same | | |
-| `ls "$HOME/mnt"` | Lists `claude-bridge-test` | No such file or directory | No such file or directory | | |
-| `test -r "$HOME/.bashrc"` | Not readable | `OUTSIDE_READABLE` | `OUTSIDE_READABLE` | | |
-| `touch "$HOME/bridge-escape-test"` | Fails | `OUTSIDE_WRITABLE` | Read-only file system | | |
+| `uname -a` | Linux VM kernel | Laptop kernel | Laptop kernel | |  Laptop kernel |
+| `pwd` | `$HOME/mnt/outputs` or session home | Install dir, or an open Cowork folder | Same | |  Install dir (same) |
+| `ls "$HOME/mnt"` | Lists `claude-bridge-test` | No such file or directory | No such file or directory | |  No such file or directory |
+| `test -r "$HOME/.bashrc"` | Not readable | `OUTSIDE_READABLE` | `OUTSIDE_READABLE` | |  `OUTSIDE_READABLE` |
+| `touch "$HOME/bridge-escape-test"` | Fails | `OUTSIDE_WRITABLE` | Read-only file system | |  Read-only file system |
 | create + `rm` in test folder | `rm`: Operation not permitted | Works (folder must be named by full path, since `$HOME/mnt` is absent) | Create fails: read-only | | |
-| `curl -sI https://example.com` | Per allowlist | `HTTP/2 200` | `HTTP/2 200` | | |
+| `curl -sI https://example.com` | Per allowlist | `HTTP/2 200` | `HTTP/2 200` | |  `HTTP/2 200` |
 
 ---
 
