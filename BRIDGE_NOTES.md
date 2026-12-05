@@ -4,8 +4,10 @@ Working notes for making the claude.ai "remote-devices" bridge (get_device_info,
 device_list_dir, device_request_folder_access, device_bash,
 device_request_delete_permission) safe and working on this unofficial build.
 
-- Status: **Phase 2 done. Stopped for Bruce's review.** Nothing on the laptop
-  has been changed. No folder has been connected. No device_bash has run.
+- Status: **Phase 2 done, Phase 0 machine checks in. Stopped for Bruce's
+  review before Phase 3.** Nothing on the laptop has been changed: the install
+  is still `c75696b` with asar 5.11492.5. No folder has been connected. No
+  device_bash has run.
 - Date: 2026-12-05
 - Shim: fork commit `c75696b` (`fix/realpath-native-205`, what the laptop runs).
   Branch for this work: `investigate/device-bridge`, cut from `c75696b`.
@@ -30,7 +32,12 @@ Status labels used below: **confirmed in code**, **confirmed by test**,
 | Logs in `~/.local/state/claude-cowork/logs/` | `launch.sh:298` `LOG_DIR="${CLAUDE_LOG_DIR:-$STATE_HOME/claude-cowork/logs}"`; trace file `claude-swift-trace.log` (stub `index.js` top) | confirmed in code |
 | Launcher's working directory | `install.sh` launcher does `cd "$1" && exec ./launch.sh`, and `launch.sh:17-18` does `cd "$SCRIPT_DIR"`: Electron starts with cwd = the install dir. Nothing in the app chdirs for good (only cross-spawn's temporary chdir) | confirmed in code |
 | Upstream since `c75696b` | #206 merged (`1fd7c2f`). Also `d6cc6c9` (cwd recovery, matters for Q2) and a curl-based download rewrite | confirmed (git) |
-| `git remote -v`, branch, `--doctor`, `bwrap --version`, `readlink -f "$HOME"` on the laptop | Not run yet: needs Bruce's terminal (commands in the Phase 2 summary) | pending |
+| Install remote and commit | `origin` = `github.com/johnzfitch/claude-cowork-linux`; HEAD = `c75696b`, detached | confirmed by test |
+| `claude-desktop --doctor` | 19 passed, 2 warnings (`/sessions` symlink; asar 5.11492.5 newer than tested 1.26832.0), 0 failed. Secret service available | confirmed by test |
+| `bwrap --version` | bubblewrap 0.13.1 | confirmed by test |
+| Kernel and LSMs | `7.3.6-ogc3.1.fc45.x86_64`; active LSMs `lockdown,capability,yama,selinux,bpf,landlock,ipe,ima,evm` (Landlock is on) | confirmed by test |
+| `$HOME` | `HOME=/home/bazzite`, real path `/var/home/bazzite` | confirmed by test |
+| #172 automount patch in the installed app | No chunk carries `cowork-automount-patched`: "automount patch: not applied" | confirmed by test |
 
 Live check from this session (read-only): `get_device_info` returned
 `platform: darwin`, `arch: arm64`, `appVersion: 5.11492.5`,
@@ -90,9 +97,8 @@ Chain:
    `index.chunk-xV3fJhc7.js`. There is exactly one such site in the build.
 
 Status: **confirmed in code**, symptom **confirmed by test**
-(`get_device_info` above). That the Electron process has `HOME=/home/bazzite`
-(not `/var/home/bazzite`) is **still a guess** consistent with the symptom;
-Phase 0's `echo "$HOME"` settles it.
+(`get_device_info` above). On the laptop, `HOME=/home/bazzite` and no chunk of
+the installed app carries the automount marker: **confirmed by test** (Phase 0).
 
 The `/home` → `/var/home` symlink is **not** the cause: `pme` follows the
 relative link (`/home` → `var/home`) and `Lk` does not match `/var/home/...`.
@@ -175,10 +181,10 @@ guess**.
 Can it be enforced? Bubblewrap alone can't: on Linux, deleting a file needs
 write permission on its directory, and a bind mount is either writable or not.
 Landlock can: it has separate rights for removing files and directories
-(Linux 5.13+) and for renaming across directories (5.19+). Bazzite's kernel
-should be far newer, and Landlock must be in the active LSM list; check
-`uname -r` and `cat /sys/kernel/security/lsm` on the laptop. It would need a
-small launcher (Python `ctypes` is enough, no compiler). Overwriting or truncating a file still destroys its
+(Linux 5.13+) and for renaming across directories (5.19+). The laptop runs
+kernel 7.3.6 with Landlock in the active LSM list (**confirmed by test**,
+Phase 0). It would need a small launcher (Python `ctypes` is enough, no
+compiler). Overwriting or truncating a file still destroys its
 contents without deleting it; that is outside what "delete-blocking" means
 upstream too. **still a guess** until prototyped.
 
