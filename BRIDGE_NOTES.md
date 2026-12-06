@@ -7,8 +7,11 @@ device_request_delete_permission) safe and working on this unofficial build.
 - Status (2026-12-06): the laptop's install is checked out at `3784f77`
   (review fixes 1 to 3); doctor and the linked-chat checks passed there
   (2026-12-05 Pacific). Pull requests opened by Bruce on 2026-12-05:
-  automount #210, sandbox #211 (johnzfitch/claude-cowork-linux). Next:
-  CI and review on both. Rollback points:
+  automount #210, sandbox #211 (johnzfitch/claude-cowork-linux).
+  2026-12-06: #210 merged (`e66bb17`). John opened #214, which merges
+  #211's eight commits unchanged and adds his own fd-leak fix and review
+  hardening; #211 stays open and will show as merged once #214 lands.
+  Next: wait for #214; then move the laptop to upstream `master`. Rollback points:
   `~/claude-desktop-rollback-phase5.txt` (`b384cb0`) and, for the pre-bridge
   build, `~/claude-desktop-rollback-bridge.txt` (`c75696b`).
 - Dates: Phases 0 to 5 on 2026-12-05; review fixes on 2026-12-06.
@@ -839,7 +842,33 @@ Descriptions: `claude/PR-device-bridge-sandbox.md` and
 
 Pushing to either branch now updates its pull request; change them only
 on purpose. `pr/device-bridge-sandbox` (`f27bbb7`) is unused; delete it
-once #211 is settled. The laptop stays on `fix/device-bridge` until both
+once #211 is settled.
+
+2026-12-06: #211's CI failed one test: the runner leaves fds 142 and 145
+open without close-on-exec, bwrap passed them on, and they showed up in
+the sandbox (`0 1 142 145 2 3`). A real gap: any descriptor Claude
+Desktop inherits that way reaches the chat's shell. **confirmed by test**
+(reproduced with `exec 142</dev/null 145</dev/null` before `node --test`).
+I wrote a fix that closes them inside the sandbox before the command; it
+was not pushed (Bruce hadn't okayed a push to the open pull request) and
+is parked on local branches only. John fixed it in #214 instead
+(`c6536a6`: bash closes every descriptor above stdio and the folder fds
+before exec'ing bwrap, with a test that plants fds 150/151). So nothing
+more is pushed to `pr/device-bridge-sandbox-v2`: keeping its head at
+`0d36ba3` lets GitHub mark #211 merged when #214 lands.
+
+- #210 merged into upstream `master` on 2026-12-06 (`e66bb17`), followed
+  by John's #213 (`e98161e`, reports dropped automount roots and warns on
+  a new one).
+- #214 (John, open): `feat(bridge): sandbox device_bash from linked chats
+  (#211) with the fd-leak fix`, head `f4a8380`; on top of #211: the fd
+  fix, a custom install folder protected, refuse wins over the outputs
+  exception, more protected places, never mount the install folder,
+  Landlock ABI 2 required. Copilot's review lists issues; later commits
+  address several (not yet checked one by one).
+- The laptop (`fix/device-bridge`, code at `3784f77`) doesn't have the fd
+  fix. Whether Claude Desktop inherits such descriptors there is
+  unknown. The laptop stays on `fix/device-bridge` until both
 merge, then moves back to upstream `master`. Likely review point:
 CONTRIBUTING calls `exec_capability_registry` "the only exec admission
 point", and `rcw-*` spawns start bwrap outside it (said in #211's
