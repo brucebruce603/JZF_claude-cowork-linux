@@ -505,6 +505,72 @@ device_bash sandbox: bubblewrap, Landlock and python3 ready`, 21 passed,
 warning (open item, unrelated). Still to do: the linked-chat checks
 (steps 5 to 7).
 
+## Review fixes (2026-12-06)
+
+### 1. Folder names and hidden items
+
+Found in review, **confirmed by test** in the cloud workspace before the
+fix:
+
+- A folder whose name had anything outside `[A-Za-z0-9._ -]`
+  (`Photos (2024)`, `Bruce's notes`, `Données`) was refused. The app names
+  mounts after the folder (chunk `Di2lG5_U`: basename, `parent--name` or
+  `-2` on a clash) and only rejects `/`, `\`, NUL, `.` and `..`
+  (**confirmed in code**).
+- A mode with `+hide` (`rw+hide`, `rwd+hide+glob`) fell back to read-only,
+  and the `hide` list was ignored, so `~/Documents` connected read-write
+  came up read-only with `~/Documents/Claude` readable. The app's grammar
+  (chunk `60gIKsy6`) is `ro|rw|rwd`, optionally `+hide` or `+hide+glob`,
+  with `hide: [{ path, match?: "leaf-glob", prestatDepth? }]`; it adds the
+  list when a connected folder contains a root it protects
+  (**confirmed in code**). `prestatDepth` is ignored here; it looks like a
+  VM-side lookup hint (**still a guess**).
+
+Fix (`stubs/cowork/bridge_sandbox.js`):
+
+- Names: any string that is one path component (no `/`, `\`, control
+  characters, not `.` or `..`, at most 255 bytes).
+- Modes: parsed by the app's grammar; anything else **refuses** the folder
+  (was: silently read-only).
+- Hide lists: each entry is checked component by component with `lstat`
+  through the folder's open descriptor. Missing items are skipped; a
+  symbolic link on the way is skipped and logged (inside the sandbox it can
+  only point at what the sandbox already shows). A `leaf-glob` entry is
+  matched case-insensitively against the folder's listing at call start.
+  A malformed list, an unknown `match`, or more than 256 items refuses the
+  folder.
+- Covers: a hidden folder gets `--perms 0000 --size 4096 --tmpfs` then
+  `--remount-ro` on top; a hidden file gets `/dev/null` bound read-only
+  over it (bwrap binds are `nodev`, so opening it gives "Permission
+  denied"). Both are mount points: no write, chmod, remove or rename.
+- An `rwd` folder that hides something inside a subfolder runs as `rw`
+  (logged), because with delete rights a chat could rename that subfolder
+  and the next call would find nothing to hide. Hides at the top of the
+  folder keep `rwd` (the folder root is itself a mount point).
+- The startup probe and `install.sh --doctor` now include one hidden
+  folder and one hidden file, so an unusable bwrap is caught before the
+  first call. The doctor probe also caps `/dev/shm`, matching a real call.
+
+bwrap options checked in its git history: `--perms` applies to `--tmpfs`
+since 0.5.0, and `--perms` and `--size` may both precede one `--tmpfs`
+since 0.7.0 (commit `89d64ee`); the minimum stays 0.10.0
+(**confirmed in code**). Tried on bwrap 0.9.0, as root and unprivileged:
+hidden folder mode `d---------`, empty for root and "Permission denied"
+for a normal user; writing in it fails (EROFS for root, EACCES for a
+normal user); `chmod` EROFS; `rmdir` and `mv` EBUSY. Hidden file: `cat`
+"Permission denied", `rm` and `mv` EBUSY. Host copies unchanged
+(**confirmed by test**).
+
+Tests: `bridge_sandbox.test.cjs` 48 (was 39): names, modes, hide
+resolution (links, globs, malformed lists, too many items, the `rwd`
+drop), the plan's cover order, the probe, and end to end an `rw+hide`
+folder and folder names with spaces, brackets, quotes and accents. npm
+731: 728 pass, 0 fail, 3 skipped (the D-Bus portal tests); every shell
+suite passes except `test-install-paths.sh` stage 2, which needs the
+download site (blocked in the workspace; same result before the change).
+Same results as root and as an unprivileged user. Not yet run on the
+laptop.
+
 ### Process memory and count: cgroup option (evaluated, not built)
 
 `RLIMIT_NPROC` is per real user, so it either breaks the sandbox or does
