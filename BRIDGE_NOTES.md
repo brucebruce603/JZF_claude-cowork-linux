@@ -483,7 +483,7 @@ Ubuntu 24.04, bubblewrap 0.9.0 (Ubuntu's build has `--bind-fd`), kernel
 | Network on + `rw` folder | Socket refused and `rm` still blocked |
 | Phase 4 checks (rw/rwd/ro, git, no home, no network, env) | Unchanged, all pass |
 
-`npm test`: 718 pass, 0 fail, 3 skipped (was 704; 14 new). Shell suites:
+`npm test`: 719 pass, 0 fail, 3 skipped (was 704; 15 new). Shell suites:
 compat-pins 14, cowork-patch 137, doctor 28 (new), extract-swap 10,
 launcher-flags 14, launcher-sync 16, pkgbuild-disclaimer 33,
 install-paths stage 1: 6; all pass, as root and as an unprivileged user.
@@ -609,6 +609,9 @@ Risk: an unlisted tool breaks in a confusing way; an opt-in
   refused (it never worked there).
 - A refused delete says "Permission denied", not "Operation not
   permitted".
+- Paths with a symbolic link below the home prefix are refused even when
+  the link is harmless (a symlinked `~/.config`, links made by a dotfile
+  manager). Connect the real path instead.
 
 ### Pull request branches (step 7)
 
@@ -618,11 +621,11 @@ No upstream pull request had been opened from `pr/device-bridge-sandbox`
 
 - `pr/automount-5x` (`b539a91`, pushed): only the `enable-cowork.py` fix,
   on upstream `master` `ae981e2`. npm 680 pass; cowork-patch 137.
-- `pr/device-bridge-sandbox-v2` (`7cdcb46`, pushed): upstream `master` +
+- `pr/device-bridge-sandbox-v2` (`d47609c`, pushed): upstream `master` +
   the sandbox commit (`f27bbb7` cherry-picked, its FAQ entry included) +
   the Phase 5 code, doctor and FAQ commits. Same tree as
   `fix/device-bridge` minus `BRIDGE_NOTES.md` and the automount fix. npm
-  718 pass as root and unprivileged; all shell suites pass; the two PR
+  719 pass as root and unprivileged; all shell suites pass; the two PR
   branches merge cleanly.
 - `pr/device-bridge-sandbox` (`f27bbb7`) is unchanged: replacing it with
   `-v2` is the one force-push, waiting for Bruce's OK. Opening the pull
