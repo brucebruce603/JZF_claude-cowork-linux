@@ -6,7 +6,9 @@ device_request_delete_permission) safe and working on this unofficial build.
 
 - Status: **Phase 4 fix live-tested on the laptop and passing (branch
   `fix/device-bridge`).** Install runs that branch; rollback commit in
-  `~/claude-desktop-rollback-bridge.txt` (`c75696b`).
+  `~/claude-desktop-rollback-bridge.txt` (`c75696b`). **Phase 5 hardening
+  (below) committed and tested in the cloud workspace; laptop check not yet
+  run.**
 - Date: 2026-12-05
 - Shim: fork commit `c75696b` (`fix/realpath-native-205`, what the laptop runs).
   Branch for this work: `investigate/device-bridge`, cut from `c75696b`.
@@ -296,8 +298,12 @@ Approved by Bruce 2026-12-05. Two commits on top of upstream `ae981e2`
      permission) allows all. An `rw` folder with no Landlock or no
      `/usr/bin/python3` is refused, never run unguarded.
    - **Network:** off unless `$XDG_CONFIG_HOME/claude-cowork/bridge.json`
-     has `"network": true`. `"readOnlyFiles": ["~/.clasprc-medical.json"]`
-     binds named files read-only at the same path under the sandbox HOME.
+     has `"network": true`. With it on, the sandbox shares the laptop's
+     network namespace, so it reaches the LAN (the NAS, the router) and
+     every service on localhost (the local AI stack, Kokoro TTS on
+     `127.0.0.1:3000`), not only the internet.
+     `"readOnlyFiles": ["~/.clasprc-medical.json"]` binds named files
+     read-only at the same path under the sandbox HOME.
    - Any `rcw-*` spawn not shaped like `bash -c <script>` is refused. Every
      refusal returns exit 126 with the reason; nothing runs.
 
@@ -330,9 +336,10 @@ which fail the same way without these changes.
 
 - A refused delete says "Permission denied" (Landlock's EACCES), not
   "Operation not permitted", so the app's git `.lock` hint won't show.
-- Network is all or nothing; no per-host allowlist.
-- The sandbox's PID 1 is bwrap; its command line names the folders' host
-  paths.
+- Network is all or nothing; no per-host allowlist. "All" includes the LAN
+  and localhost services, not just the internet.
+- The sandbox's PID 1 is bwrap. Until Phase 5 its command line named the
+  folders' host paths; folders and files are now bound by fd, so it doesn't.
 - Tools installed under your home (Homebrew, `~/.local/bin`, npm globals)
   aren't visible; system tools in `/usr` are. A git commit needs
   `~/.gitconfig` (or `-c user.name=…`); a push needs credentials, which are
@@ -363,6 +370,252 @@ Python 3.15.2. Same script as Phase 3, from the linked cloud chat:
 Python 3.15 printed a DeprecationWarning for the helper's packed
 `ctypes.Structure`; fixed by packing the Landlock rule with `struct.pack`.
 
-### Not yet done
+---
 
-- Upstream issue / PR text (Phase 5).
+## Phase 5: follow-up hardening (2026-12-05)
+
+From a review of Phase 4 (`claude/device-bridge-followup-brief.md` in the
+project). Two commits on `fix/device-bridge` after `b384cb0`:
+`93dda7b` (fixes 1 to 4) and `1595595` (fix 5). Rollback point is still
+`b384cb0`.
+
+### What changed
+
+1. **Nested-folder escape (fixed).** `resolveBridgeMounts` mounted the
+   `realpath` of the path the app sent without checking it was the folder
+   the user granted. With delete permission on folder A and `A/sub` also
+   connected, a chat could swap `sub` for a symlink and the next call
+   mounted the link's target. Now the real path must equal the sent path.
+   One difference is allowed: the passwd-home prefix (`/home/bazzite`)
+   where the real home is `/var/home/bazzite`; below it no component may
+   be a symlink. Paths outside home must have no symlink at all (so
+   `mnt/nas` through Fedora Atomic's `/mnt -> var/mnt` link is refused; the
+   app sends canonical paths, so that should not occur). Each folder is
+   opened `O_PATH|O_NOFOLLOW`, compared through `/proc/self/fd`, and bwrap
+   binds that descriptor (`--bind-fd`, `--ro-bind-fd`), so a swap between
+   the check and the mount can't redirect it: in the test bwrap mounted
+   the original (renamed) directory, never the link's target.
+   `readOnlyFiles` had the same hole (an entry inside an `rwd` folder could
+   be swapped for a link to `~/.ssh/id_*`) and get the same check.
+   **confirmed by test** (cloud).
+2. **In-memory filesystems capped.** `/tmp` 512 MiB, `/var/tmp` 64 MiB,
+   `/sessions` (holds HOME) 512 MiB, `/dev/shm` 64 MiB, constants at the
+   top of `bridge_sandbox.js`. Two more uncapped, writable tmpfs turned up
+   while testing: `--dev`'s `/dev`, and the sandbox root itself (`/`,
+   `/var`, `/run`, `/bridge`). Both are now remounted read-only (`/dev/null`
+   and friends still work; they are device nodes). `/dev/shm` is in the
+   Landlock full-rights list, so Python `multiprocessing` semaphores work
+   next to an `rw` folder. Writing 600 MiB to `/tmp` fails with "No space
+   left on device". **confirmed by test** (cloud).
+3. **More refused folders.** The brief's list (`~/bin`, `~/.local/bin`,
+   `~/.config/autostart`, `~/.config/systemd`, `~/.config/environment.d`,
+   `~/.config/plasma-workspace`, `~/.local/share/applications`,
+   `~/.bashrc.d`, `~/.config/fish`) plus six of the same kind:
+   `~/.local/lib` (holds the npm-global Electron that launches Claude
+   Desktop, and Python's user site-packages), `~/.pyenv` (shims on PATH),
+   `~/.npm-global`, `~/.config/autostart-scripts`,
+   `~/.local/share/systemd`, `~/.local/share/dbus-1`. Same "is, contains
+   or sits inside" rule. **confirmed by test** (pure tests).
+4. **Abstract Unix sockets scoped when the network is on.** With
+   `"network": true` the sandbox shares the host network namespace and its
+   abstract sockets. When the kernel offers Landlock ABI 6 or later, the
+   helper now runs whenever the network is on and sets
+   `LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET`; without ABI 6 nothing changes
+   and the trace logs one line saying the sockets aren't scoped. In the
+   test, `connect()` to an abstract socket opened outside the sandbox
+   fails with EPERM; with ABI 5 forced it connects (today's behaviour).
+   **confirmed by test** (cloud, ABI 7). The laptop's kernel 7.3.6 should
+   offer ABI 6 or later: **still a guess** until step 6.
+5. **Doctor warnings.** `install.sh --doctor` warns (not fails) when a
+   chunk still carries the darwin automount regex and none carries
+   `cowork-automount-patched`, and when the device_bash sandbox can't run:
+   the bwrap probe (`--unshare-user --disable-userns`, `--size`,
+   `--ro-bind-fd`, `--remount-ro`) fails, `/usr/bin/python3` is missing,
+   or `landlock` isn't in `/sys/kernel/security/lsm` (when securityfs isn't
+   mounted, it asks the kernel instead). New suite `tests/test-doctor.sh`.
+   **confirmed by test** (cloud).
+
+Also: the app now probes bwrap with the real options (one folder bound by
+fd) instead of the generic Cowork probe, so a bubblewrap older than 0.10.0
+is refused with its own message ("Unknown option --bind-fd") rather than
+failing inside the call. Only a successful probe is cached.
+
+### Checked against
+
+- bubblewrap: `--size` arrived in 0.7.0, `--disable-userns` in 0.8.0,
+  `--bind-fd`/`--ro-bind-fd` in 0.10.0, `--remount-ro` in 0.1.2 (first
+  commit containing each option, `git describe --contains` in
+  github.com/containers/bubblewrap). `--size` must come right before the
+  `--tmpfs` it applies to (`bwrap --help`: "only for --tmpfs"; the parser
+  dies with "--size must be followed by --tmpfs"). In 0.10.0 to 0.13.1,
+  `--bind-fd` checks after mounting that the mount's inode matches the
+  fd's and dies with "Race condition binding dirfd" if not. **confirmed in
+  code** (bubblewrap source). The laptop has 0.13.1.
+- Landlock: `struct landlock_ruleset_attr` is `__u64 handled_access_fs;
+  __u64 handled_access_net; __u64 scoped; …` (unpacked) and
+  `LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET` is `1ULL << 0`
+  (`include/uapi/linux/landlock.h`); scopes need ABI 6
+  (docs.kernel.org/userspace-api/landlock.html). The helper passes 24 bytes
+  only when it scopes, 8 bytes otherwise, as before. **confirmed in code**.
+
+### Tested in the cloud workspace
+
+Ubuntu 24.04, bubblewrap 0.9.0 (Ubuntu's build has `--bind-fd`), kernel
+6.18, Landlock ABI 7, Python 3.13; as root and as an unprivileged user.
+**confirmed by test**:
+
+| Check | Result |
+| --- | --- |
+| Swap `A/sub` for a link from inside the sandbox (`rwd` on A), plan again | `sub` in `failedMounts`; the link's target never mounted |
+| Swap on the host between the check and the mount | bwrap mounts the original directory (renamed), not the target |
+| `home/u/proj` (passwd spelling) with real home elsewhere | Mounted |
+| A link as the folder, or anywhere in its path below home | Refused |
+| `readOnlyFiles` entry swapped for a link to a key | Skipped, logged |
+| `df` sizes of `/tmp`, `/var/tmp`, `/dev/shm`, `/sessions` | 512, 64, 64, 512 MiB |
+| 600 MiB into `/tmp` | "No space left on device" |
+| `touch /x`, `mkdir /var/x`, `touch /dev/x` | Read-only file system |
+| `/dev/null`, `/dev/shm` | Writable |
+| fds inside the sandbox | 0, 1, 2 only; none of the host's |
+| fds the app process keeps after the spawn | none for the folder |
+| bwrap's command line (PID 1) | no host folder paths |
+| Abstract socket from outside, network on, ABI 7 | `connect`: EPERM (errno 1) |
+| Same with ABI 5 forced | Connects (unchanged behaviour) |
+| Network on + `rw` folder | Socket refused and `rm` still blocked |
+| Phase 4 checks (rw/rwd/ro, git, no home, no network, env) | Unchanged, all pass |
+
+`npm test`: 718 pass, 0 fail, 3 skipped (was 704; 14 new). Shell suites:
+compat-pins 14, cowork-patch 137, doctor 28 (new), extract-swap 10,
+launcher-flags 14, launcher-sync 16, pkgbuild-disclaimer 33,
+install-paths stage 1: 6; all pass, as root and as an unprivileged user.
+
+### Laptop check (step 6) — **not yet run**
+
+The Landlock helper from `b384cb0` onward has not run on the laptop (the
+only run after it had delete permission granted, which skips the helper).
+Steps for Bruce are in the project (`claude/device-bridge-followup-brief.md`
+step 6; the chat has the exact commands). Record results here as
+"confirmed by test".
+
+### Process memory and count: cgroup option (evaluated, not built)
+
+`RLIMIT_NPROC` is per real user, so it either breaks the sandbox or does
+nothing. A cgroup is the right tool. What it would take:
+
+- Run bwrap as `systemd-run --user --scope --quiet --collect -p
+  MemoryMax=2G -p TasksMax=512 -- bwrap …` (values are a guess to tune).
+  With `--scope`, systemd-run runs the command itself, synchronously, in
+  the caller's environment (systemd-run(1)), so stdout and stderr keep
+  reaching the app. The whole sandbox lands in a transient scope:
+  past `MemoryMax` the OOM killer acts inside the scope only, and
+  `TasksMax` counts processes and threads (pids controller)
+  (systemd.resource-control(5)).
+- Needs the user's systemd manager with the memory and pids controllers
+  delegated. Fedora's `user@.service` delegates them as far as I know:
+  **still a guess**; check with
+  `cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers`.
+- `systemd-run --user` talks to the user bus, so the spawn must pass
+  `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR` to systemd-run only
+  (bwrap's `--clearenv` keeps them out of the sandbox).
+- The folder fds (3, 4, …) must survive systemd-run into bwrap. The man
+  page doesn't say; **still a guess**, needs a test.
+- tmpfs pages are charged to the cgroup that wrote them (kernel cgroup-v2
+  docs, not re-read for this: **still a guess**), so `MemoryMax` would
+  also cover the tmpfs caps.
+- Cost: one D-Bus round trip per call. Decision needed: if systemd-run
+  fails, refuse the call (fail closed) or run without the cgroup and log.
+- Tests: a fork bomb stops at `TasksMax`; `python3 -c
+  'bytearray(3 << 30)'` is OOM-killed; the desktop session is unaffected.
+
+Waiting for Bruce's OK before building.
+
+### Proposal: persistent scratch home (not built)
+
+The official app keeps a session's home between calls; ours is a tmpfs
+wiped after each call, so caches, venvs and clones vanish.
+
+Design:
+
+- One folder per chat: `$XDG_STATE_HOME/claude-cowork/bridge-homes/<rcw-name>/`
+  (parents and folder mode 0700; the name is already checked against
+  `^rcw-[a-z0-9]{1,28}$`).
+- Created, opened `O_PATH|O_NOFOLLOW` and bound by fd at
+  `/sessions/<rcw-name>` instead of the tmpfs, full Landlock rights as now.
+  `$HOME/mnt` stays a symlink created per call.
+- Size: a disk folder has no tmpfs cap. Measure it before each call and
+  refuse (or prune caches) above a cap, e.g. 2 GiB. Growth within one call
+  is only bounded by the disk unless the cgroup work above is done
+  (memory limits don't cover disk).
+- Cleanup: delete homes unused for 7 days (checked at app start and on each
+  spawn), and offer `claude-desktop --clean-bridge-homes`. Whether the app
+  signals the end of a chat is unknown: **still a guess**.
+
+Risks:
+
+- Files a chat leaves behind are trusted by its next call (a planted
+  `~/.gitconfig` with `core.fsmonitor`, a poisoned `~/.cache`). They stay
+  inside the sandbox, so this is contained, but a prompt injected in one
+  call persists to the next.
+- Secrets a chat fetched (tokens, keys in `readOnlyFiles` copies) persist
+  on disk in plain files under `~/.local/state`.
+- Disk use grows; cleanup must be reliable.
+- Two calls of one chat at once share a home (the VM has the same issue).
+
+### Proposal: narrower `/etc` (not built)
+
+The sandbox binds all of `/etc` read-only. It holds little that is secret
+to the user account (`shadow`, NetworkManager connections and SSH host keys
+are root-only), but it tells a chat a lot: LAN host names (`hosts`), NAS
+mounts (`fstab`, `samba`, `nfs`), container registries, installed software.
+
+Files tools need:
+
+| Entry | Why | Without it |
+| --- | --- | --- |
+| `passwd`, `group` | user and group names | `whoami` fails; `ls -l` shows numbers |
+| `nsswitch.conf` | name-service order | glibc defaults; usually fine |
+| `hosts`, `resolv.conf` (+ its `/run` target), `host.conf`, `gai.conf` | name resolution | `getent hosts localhost` fails; DNS fails with network on |
+| `ssl`, `pki`, `ca-certificates`, `crypto-policies` | TLS trust and Fedora's OpenSSL policy | Python `ssl` has no CA certificates; HTTPS fails |
+| `ld.so.cache`, `ld.so.conf`, `ld.so.conf.d` | library lookup | slower startup; libraries in extra paths not found |
+| `alternatives` | `/usr/bin/*` links managed by alternatives | those commands vanish (on Ubuntu, `python3` itself) |
+| `localtime` | time zone | times shown in UTC |
+| `services`, `protocols` | port and protocol names | `getservbyname("https")` fails |
+| `gitconfig`, `mime.types`, `os-release` | system git config, MIME guessing, distro checks | minor |
+
+The "Without it" column is reasoning (**still a guess**) except for the
+rows the workspace test below covers.
+
+Tried in the cloud workspace (Ubuntu): with only these bound, `whoami`,
+`ls -l`, Python `ssl`, `git commit`, `getent`, `getservbyname`, `curl` and
+`openssl` behave as with the full `/etc`; with an empty `/etc`, `whoami`,
+`ls -l` names, `getent`, Python (via alternatives) and `ssl` break.
+**confirmed by test** there; Fedora's list (`pki/ca-trust`,
+`crypto-policies`) is **still a guess** until tried on the laptop.
+Risk: an unlisted tool breaks in a confusing way; an opt-in
+(`"fullEtc": true` in `bridge.json`) would be the escape hatch.
+
+### Open (out of scope, unchanged)
+
+- Cowork sessions and VM-placed plugin MCP servers still run on the host
+  unless `CLAUDE_COWORK_SANDBOX=1`.
+- `vm.readFile` / `vm.writeFile` pass non-`/sessions/` paths straight to
+  the host filesystem (side finding above).
+- The `readProcessFootprints` warning in the launch log.
+- Files a chat writes into a connected folder (`package.json` scripts,
+  `.git/hooks`, a `Makefile`, `.envrc`) run unsandboxed when Bruce runs
+  them later. Same on the official app. Documented in the FAQ entry.
+- The refused-folder list is a denylist and can't be complete (editor
+  configs, `~/.config/git`, and so on). The FAQ says to connect project
+  folders, not configuration folders.
+- The bridge finds `bwrap` on `/usr/bin:/bin` only, so on NixOS it is
+  refused (it never worked there).
+- A refused delete says "Permission denied", not "Operation not
+  permitted".
+
+### Pull request branches (step 7)
+
+- `pr/automount-5x`: only the `enable-cowork.py` fix, on upstream `master`.
+- `pr/device-bridge-sandbox`: the sandbox commit plus Phase 5, on upstream
+  `master`, without the automount commit.
+
+Descriptions: `claude/PR-device-bridge-sandbox.md` and
+`claude/PR-automount-5x.md` in the project.
