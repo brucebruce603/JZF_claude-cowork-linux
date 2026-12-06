@@ -6,7 +6,7 @@ device_request_delete_permission) safe and working on this unofficial build.
 
 - Status (2026-12-06): the laptop's install is checked out at `3784f77`
   (review fixes 1 to 3); doctor and the linked-chat checks passed there
-  (2026-12-05 Pacific; trace and clean-up pending). Rollback points:
+  (2026-12-05 Pacific). Next: open the pull requests (Bruce). Rollback points:
   `~/claude-desktop-rollback-phase5.txt` (`b384cb0`) and, for the pre-bridge
   build, `~/claude-desktop-rollback-bridge.txt` (`c75696b`).
 - Dates: Phases 0 to 5 on 2026-12-05; review fixes on 2026-12-06.
@@ -493,7 +493,7 @@ compat-pins 14, cowork-patch 137, doctor 28 (new), extract-swap 10,
 launcher-flags 14, launcher-sync 16, pkgbuild-disclaimer 33,
 install-paths stage 1: 6; all pass, as root and as an unprivileged user.
 
-### Laptop check (step 6) — **started; chat checks not yet run**
+### Laptop check (step 6) — **passed on `3784f77`**
 
 The Landlock helper from `b384cb0` onward has not run on the laptop (the
 only run after it had delete permission granted, which skips the helper).
@@ -540,9 +540,15 @@ linked, `claude-bridge-test-b` granted (no delete permission). Run with
 | Environment | `GIT_*`, `HOME LANG LOGNAME PATH PWD SHELL SHLVL TERM TMPDIR USER` |
 
 The chat still listed the old `~/claude-bridge-test`, deleted in an
-earlier clean-up; it was reported as a failed mount and nothing else
-changed (as designed). Still to do: the trace line (step 7) and clean-up
-(step 8).
+earlier clean-up. The app noted it as not mounted and dropped it before
+calling `vm.spawn` (the trace shows `failedMounts=(none)`), so the
+sandbox never saw it.
+
+Step 7, trace (home path redacted): `mounts=claude-bridge-test-b:rw+1hidden
+network=off deleteGuard=landlock readOnlyFiles=(none)
+failedMounts=(none)` for both calls; on the laptop,
+`private/secret.txt` still reads `secret`. Step 8: the temporary
+`bridge.json` removed (none existed before). **confirmed by test**.
 
 ## Review fixes (2026-12-06)
 
