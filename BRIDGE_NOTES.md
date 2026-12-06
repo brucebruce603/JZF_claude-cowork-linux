@@ -5,8 +5,8 @@ device_list_dir, device_request_folder_access, device_bash,
 device_request_delete_permission) safe and working on this unofficial build.
 
 - Status (2026-12-06): the laptop's install is checked out at `3784f77`
-  (review fixes 1 to 3); doctor passed there. Linked-chat checks not yet
-  run on any build after `b384cb0`. Rollback points:
+  (review fixes 1 to 3); doctor and the linked-chat checks passed there
+  (2026-12-05 Pacific; trace and clean-up pending). Rollback points:
   `~/claude-desktop-rollback-phase5.txt` (`b384cb0`) and, for the pre-bridge
   build, `~/claude-desktop-rollback-bridge.txt` (`c75696b`).
 - Dates: Phases 0 to 5 on 2026-12-05; review fixes on 2026-12-06.
@@ -519,8 +519,30 @@ install checked out at `3784f77`. `claude-desktop --doctor`: `[OK]
 Automount patch: applied`, `[OK] device_bash sandbox: bubblewrap,
 Landlock and python3 ready`, 21 passed, 2 warnings, 0 failed. So the
 doctor probe, which now builds a hidden folder and a hidden file, works
-on bubblewrap 0.13.1. **confirmed by test**. Still to do: relaunch and
-the linked-chat checks (steps 6 to 8).
+on bubblewrap 0.13.1. **confirmed by test**.
+
+Step 6, same evening, app relaunched on `3784f77`, this cloud chat
+linked, `claude-bridge-test-b` granted (no delete permission). Run with
+`device_bash` from the chat. **confirmed by test**:
+
+| Check | Result |
+| --- | --- |
+| `ls "$HOME/mnt"` | `claude-bridge-test-b` |
+| Write `new.txt` | written |
+| `rm new.txt` | "Permission denied"; no Python warning on stderr (Landlock helper ran) |
+| Hidden `private/` | mode `d---------`; `ls`, `cat private/secret.txt`, `touch`, `rmdir`, `mv` all "Permission denied"; `secret` never shown |
+| 600 MiB into `/tmp` | "No space left on device" |
+| `df` | `/tmp` 512M, `/sessions` 512M, `/dev/shm` 64M, `/var/tmp` 64M |
+| `touch /x` | Read-only file system |
+| `pwd`, `$HOME` | `/sessions/rcw-…` |
+| `/home`, `/var/home` | don't exist |
+| Network | "Network is unreachable", no DNS |
+| Environment | `GIT_*`, `HOME LANG LOGNAME PATH PWD SHELL SHLVL TERM TMPDIR USER` |
+
+The chat still listed the old `~/claude-bridge-test`, deleted in an
+earlier clean-up; it was reported as a failed mount and nothing else
+changed (as designed). Still to do: the trace line (step 7) and clean-up
+(step 8).
 
 ## Review fixes (2026-12-06)
 
