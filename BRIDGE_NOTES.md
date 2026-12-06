@@ -492,9 +492,8 @@ install-paths stage 1: 6; all pass, as root and as an unprivileged user.
 
 The Landlock helper from `b384cb0` onward has not run on the laptop (the
 only run after it had delete permission granted, which skips the helper).
-Steps for Bruce are in the project (`claude/device-bridge-followup-brief.md`
-step 6; the chat has the exact commands). Record results here as
-"confirmed by test".
+Steps for Bruce: `claude/device-bridge-laptop-check.md` in the project.
+Record results here as "confirmed by test".
 
 ### Process memory and count: cgroup option (evaluated, not built)
 
@@ -613,9 +612,22 @@ Risk: an unlisted tool breaks in a confusing way; an opt-in
 
 ### Pull request branches (step 7)
 
-- `pr/automount-5x`: only the `enable-cowork.py` fix, on upstream `master`.
-- `pr/device-bridge-sandbox`: the sandbox commit plus Phase 5, on upstream
-  `master`, without the automount commit.
+No upstream pull request had been opened from `pr/device-bridge-sandbox`
+(upstream's `refs/pull/*` heads end at #208; none points at `f27bbb7` or
+`b539a91`), so the split rebuilds it:
+
+- `pr/automount-5x` (`b539a91`, pushed): only the `enable-cowork.py` fix,
+  on upstream `master` `ae981e2`. npm 680 pass; cowork-patch 137.
+- `pr/device-bridge-sandbox-v2` (`7cdcb46`, pushed): upstream `master` +
+  the sandbox commit (`f27bbb7` cherry-picked, its FAQ entry included) +
+  the Phase 5 code, doctor and FAQ commits. Same tree as
+  `fix/device-bridge` minus `BRIDGE_NOTES.md` and the automount fix. npm
+  718 pass as root and unprivileged; all shell suites pass; the two PR
+  branches merge cleanly.
+- `pr/device-bridge-sandbox` (`f27bbb7`) is unchanged: replacing it with
+  `-v2` is the one force-push, waiting for Bruce's OK. Opening the pull
+  request from `-v2` instead needs no force-push.
 
 Descriptions: `claude/PR-device-bridge-sandbox.md` and
-`claude/PR-automount-5x.md` in the project.
+`claude/PR-automount-5x.md` in the project. Open the sandbox one after the
+laptop check.
