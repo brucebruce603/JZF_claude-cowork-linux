@@ -4,14 +4,16 @@ Working notes for making the claude.ai "remote-devices" bridge (get_device_info,
 device_list_dir, device_request_folder_access, device_bash,
 device_request_delete_permission) safe and working on this unofficial build.
 
-- Status: **Phase 4 fix live-tested on the laptop and passing (branch
-  `fix/device-bridge`).** Install runs that branch; rollback commit in
-  `~/claude-desktop-rollback-bridge.txt` (`c75696b`). **Phase 5 hardening
-  (below) committed and tested in the cloud workspace; laptop check not yet
-  run.**
-- Date: 2026-12-05
-- Shim: fork commit `c75696b` (`fix/realpath-native-205`, what the laptop runs).
-  Branch for this work: `investigate/device-bridge`, cut from `c75696b`.
+- Status (2026-12-06): the laptop runs `fix/device-bridge` at `fa48ed9`
+  (Phase 5; doctor passed there, linked-chat checks not yet run).
+  Review fixes 1 to 3 (below) are on `fix/device-bridge` at `171e5a8` or
+  later and tested in the cloud workspace only. Rollback points:
+  `~/claude-desktop-rollback-phase5.txt` (`b384cb0`) and, for the pre-bridge
+  build, `~/claude-desktop-rollback-bridge.txt` (`c75696b`).
+- Dates: Phases 0 to 5 on 2026-12-05; review fixes on 2026-12-06.
+- Shim at the start: fork commit `c75696b` (`fix/realpath-native-205`).
+  Phases 0 to 3 ran on `investigate/device-bridge`, cut from `c75696b`;
+  the fix lives on `fix/device-bridge`, cut from upstream `master`.
 - App: Claude Desktop 5.11492.5, from
   `https://downloads.claude.ai/releases/darwin/universal/5.11492.5/Claude-1403e2cf44abfb23809c8ae11238d5e9704a41c2.zip`,
   SHA-256 `a6f33df248c064acdd8c94418de1d125c7e87f85aadf5817802cba35335f794e`
@@ -340,6 +342,10 @@ which fail the same way without these changes.
   and localhost services, not just the internet.
 - The sandbox's PID 1 is bwrap. Until Phase 5 its command line named the
   folders' host paths; folders and files are now bound by fd, so it doesn't.
+  `/proc/self/mountinfo` inside the sandbox still shows each bind's source
+  path on its host filesystem (**confirmed by test**, 2026-12-06), so a chat
+  can learn where a connected folder lives. Minor: the app already tells
+  the chat the connected folders' host paths.
 - Tools installed under your home (Homebrew, `~/.local/bin`, npm globals)
   aren't visible; system tools in `/usr` are. A git commit needs
   `~/.gitconfig` (or `-c user.name=…`); a push needs credentials, which are
@@ -477,7 +483,7 @@ Ubuntu 24.04, bubblewrap 0.9.0 (Ubuntu's build has `--bind-fd`), kernel
 | `/dev/null`, `/dev/shm` | Writable |
 | fds inside the sandbox | 0, 1, 2 only; none of the host's |
 | fds the app process keeps after the spawn | none for the folder |
-| bwrap's command line (PID 1) | no host folder paths |
+| bwrap's command line (PID 1) | no host folder paths (`/proc/self/mountinfo` still shows them; see above) |
 | Abstract socket from outside, network on, ABI 7 | `connect`: EPERM (errno 1) |
 | Same with ABI 5 forced | Connects (unchanged behaviour) |
 | Network on + `rw` folder | Socket refused and `rm` still blocked |
@@ -616,6 +622,22 @@ and Homebrew cases, bridge.json errors, the refuse list. npm 738: 735
 pass, 0 fail, 3 skipped; shell suites as before. Root and unprivileged.
 Not yet run on the laptop.
 
+### 3. Docs, pull request text, doctor wording
+
+- `install.sh --doctor`: the automount warning no longer promises that
+  re-running `install.sh` fixes it (it can't when the checkout's
+  `enable-cowork.py` doesn't know the build's pattern); it says to update
+  the checkout if the warning stays.
+- `claude/PR-device-bridge-sandbox.md`: covers fixes 1 and 2, new test
+  counts, and states that `rcw-*` spawns skip `exec_capability_registry`
+  and `env_filter` (the stub starts bwrap itself; **confirmed in code**,
+  `_spawnBridge` in the swift stub). The two placeholders are listed at
+  the top with what to put in them.
+- `claude/device-bridge-laptop-check.md`: rewritten for the remaining
+  linked-chat checks on the new tip, adding a hidden-item check through a
+  `"refuse"` entry; `git status` ignores untracked build output.
+- These notes: status header, and the `mountinfo` caveat above.
+
 ### Process memory and count: cgroup option (evaluated, not built)
 
 `RLIMIT_NPROC` is per real user, so it either breaks the sandbox or does
@@ -753,6 +775,13 @@ No upstream pull request had been opened from `pr/device-bridge-sandbox`
   instead needs no force-push.
 - 2026-12-05: Bruce will push and open the pull requests himself, later.
   Nothing force-pushed; no pull request opened yet.
+- 2026-12-06: review fixes 1 to 3 added to `pr/device-bridge-sandbox-v2`
+  as three new commits (`5f379cc`, `2ffb40e`, `0d36ba3`; tip `0d36ba3`,
+  fast-forward, no force-push). npm 738: 735 pass, 0 fail, 3 skipped;
+  cowork-patch 132 (no automount fixture on this branch), doctor 30, other
+  suites as before; root and unprivileged. It still merges cleanly with
+  `pr/automount-5x`, and the merge equals `fix/device-bridge` minus
+  `BRIDGE_NOTES.md`.
 
 Descriptions: `claude/PR-device-bridge-sandbox.md` and
 `claude/PR-automount-5x.md` in the project. Open the sandbox one after the
