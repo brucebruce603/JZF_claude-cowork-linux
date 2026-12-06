@@ -571,6 +571,51 @@ download site (blocked in the workspace; same result before the change).
 Same results as root and as an unprivileged user. Not yet run on the
 laptop.
 
+### 2. Protected folders in three tiers, and a user "refuse" list
+
+Found in review (**confirmed in code**): the protected list was one tier
+(refuse), so harmless read-only uses of run-later folders were refused,
+while several secret stores weren't on it at all (`~/.cargo`
+credentials, `~/.config/git` credentials, `~/.android` adbkey, Flatpak
+app data in `~/.var` including Flatpak browser profiles, Steam,
+container storage and auth, `~/.claude`). The list ignored
+`$XDG_CONFIG_HOME`/`$XDG_DATA_HOME`/`$XDG_STATE_HOME` and symlinked
+config folders (a folder holding the real `gh` config behind a
+`~/.config` link was allowed), the Homebrew prefix outside home could be
+connected read-write, and there was no way to protect Bruce's own folders
+(`~/dev/claude-warden`).
+
+Fix (`stubs/cowork/bridge_sandbox.js`):
+
+- **Never** (`NEVER_RELATIVE`): secrets, signed-in apps, Claude's and this
+  layer's state, bridge.json's folder. Is, inside or contains: refused.
+  "Contains" refuses rather than hides because the folders that contain
+  these (`~/.config`, `~/.local`) hold secrets no list can name.
+- **Hidden** (`HIDE_RELATIVE`: `~/Claude`, `~/Documents/Claude`; plus the
+  user's `"refuse"`): is or inside: refused; contains: hidden with the
+  covers from fix 1, even when the app sends no hide list.
+- **Read-only** (`READ_ONLY_RELATIVE`, `/home/linuxbrew/.linuxbrew`):
+  is, inside or contains: mounted `ro` whatever the app asked, with a
+  trace line. Folders on the app's `PATH`: is or contains: `ro` (a folder
+  inside a PATH folder isn't on PATH). The app's PATH comes from the
+  desktop session, so shell-only additions are missed (**still a
+  guess** what it holds on the laptop; the trace shows any `ro`
+  downgrade).
+- Every entry also counts under the XDG folders when set, and at its real
+  path when a symlink is on the way.
+- `bridge.json` `"refuse"`: `~/...` or absolute paths. It also wins over
+  `readOnlyFiles`. A bridge.json that exists but can't be read or parsed,
+  isn't an object, or has a malformed `"refuse"`, now **refuses the
+  call** (was: silently used defaults, which would drop the refuse list).
+  Unknown keys are logged.
+
+Tests: `bridge_sandbox.test.cjs` 55 (was 48): the tiers end to end
+(`~/bin` and a PATH folder read-only, a refused folder hidden inside a
+connected `rwd` folder, deletes still working there), PATH/XDG/symlink
+and Homebrew cases, bridge.json errors, the refuse list. npm 738: 735
+pass, 0 fail, 3 skipped; shell suites as before. Root and unprivileged.
+Not yet run on the laptop.
+
 ### Process memory and count: cgroup option (evaluated, not built)
 
 `RLIMIT_NPROC` is per real user, so it either breaks the sandbox or does
