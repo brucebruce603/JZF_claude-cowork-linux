@@ -189,7 +189,7 @@ This pulls the latest scripts and stubs into the install directory, then re-fetc
 │  ├── AuthRequest → system browser (xdg-open), origin-checked     │
 │  └── safe_fs.js → openRootDir / *Beneath containment             │
 ├──────────────────────────────────────────────────────────────────┤
-│  stubs/cowork/  orchestration layer (29 modules)                 │
+│  stubs/cowork/  orchestration layer (31 modules)                 │
 │  ├── sessions & processes   ├── IPC                              │
 │  ├── paths & files          └── security policy                  │
 ├──────────────────────────────────────────────────────────────────┤
@@ -317,7 +317,7 @@ claude-cowork-linux/
 ├── stubs/
 │   ├── @ant/claude-swift/js/index.js   # vm.* API → session orchestrator
 │   ├── @ant/claude-native/             # index.js (auth, platform helpers), safe_fs.js
-│   ├── cowork/                         # orchestration layer (29 modules + plugin shim)
+│   ├── cowork/                         # orchestration layer (31 modules + plugin shim)
 │   └── frame-fix/                      # entry, wrapper (spoofing, API stubs), OAuth forwarder
 ├── tests/
 │   ├── node/current-path/              # 36 node:test files, 599 cases

@@ -3,7 +3,7 @@
 // device_bash from a linked claude.ai chat (vm.spawn with processName
 // "rcw-<session>"). Before cowork/bridge_sandbox.js the stub ran it as plain
 // host bash in the install directory, with the user's HOME, D-Bus and network,
-// and never mounted the connected folders (BRIDGE_NOTES.md, Phase 3). These
+// and never mounted the connected folders (measured live on 5.11492.5). These
 // tests pin the replacement: an always-on bubblewrap sandbox shaped like the
 // macOS VM, with Landlock delete-blocking for "rw" folders.
 //
@@ -223,8 +223,8 @@ test('loadBridgeOptions: network must be literally true; files must be real file
   const fsops = fakeFs({
     dirs: [HOME + '/dir', HOME + '/proj'],
     files: {
-      [cfg]: JSON.stringify({ network: 'yes', readOnlyFiles: ['~/.clasprc-medical.json', '~/dir', '/etc/passwd', '~/.config/Claude/config.json', '~/missing', 42, '~/proj/token', 'relative.json'] }),
-      [HOME + '/.clasprc-medical.json']: '{}',
+      [cfg]: JSON.stringify({ network: 'yes', readOnlyFiles: ['~/.clasprc.json', '~/dir', '/etc/passwd', '~/.config/Claude/config.json', '~/missing', 42, '~/proj/token', 'relative.json'] }),
+      [HOME + '/.clasprc.json']: '{}',
       '/etc/passwd': '',
       [HOME + '/.config/Claude/config.json']: '{}',
       [HOME + '/.ssh/id_ed25519']: 'key',
@@ -234,7 +234,7 @@ test('loadBridgeOptions: network must be literally true; files must be real file
   });
   const r = bs.loadBridgeOptions({ realHome: HOME, env: {}, fsops });
   assert.equal(r.network, false);
-  assert.deepEqual(r.readOnlyFiles.map(({ fd, ...rest }) => rest), [{ hostPath: HOME + '/.clasprc-medical.json', homeRelative: '.clasprc-medical.json' }]);
+  assert.deepEqual(r.readOnlyFiles.map(({ fd, ...rest }) => rest), [{ hostPath: HOME + '/.clasprc.json', homeRelative: '.clasprc.json' }]);
   assert.deepEqual(fsops.openFds(), [r.readOnlyFiles[0].fd]);
 });
 
@@ -355,11 +355,11 @@ test('plan: with no rw folder and no network, bash runs directly (ro is enforced
 });
 
 test('plan: network opt-in shares the network and binds the resolver; read-only files bound by fd under the sandbox HOME', () => {
-  const { args, summary, passFds } = plan({ options: { network: true, readOnlyFiles: [{ hostPath: HOME + '/.clasprc-medical.json', homeRelative: '.clasprc-medical.json', fd: 20 }] } });
+  const { args, summary, passFds } = plan({ options: { network: true, readOnlyFiles: [{ hostPath: HOME + '/.clasprc.json', homeRelative: '.clasprc.json', fd: 20 }] } });
   assert.equal(summary.network, true);
   assert.ok(!args.includes('--unshare-net'));
   assert.ok(pairs(args, '--ro-bind').some(([s, d]) => s === '/run/systemd/resolve' && d === '/run/systemd/resolve'));
-  assert.ok(pairs(args, '--ro-bind-fd').some(([s, d]) => s === '6' && d === '/sessions/rcw-abc/.clasprc-medical.json'));
+  assert.ok(pairs(args, '--ro-bind-fd').some(([s, d]) => s === '6' && d === '/sessions/rcw-abc/.clasprc.json'));
   assert.deepEqual(passFds, [10, 11, 12, 20]);
 });
 

@@ -14,7 +14,7 @@
 // "rw" mode can be written but not deleted from, and "rwd" (after the user
 // grants delete permission) can. Without this module the stub ran it as plain
 // host bash in the install directory, with the user's HOME, D-Bus and network,
-// and never mounted the folders (see BRIDGE_NOTES.md).
+// and never mounted the folders (docs/FAQ.md, "device_bash").
 //
 // This module rebuilds the VM's shape with bubblewrap, always, and fails
 // closed. It is separate from the opt-in CLAUDE_COWORK_SANDBOX profile in
@@ -64,9 +64,9 @@
 // created outside it (an X11 or D-Bus abstract socket, for instance). Opt-ins
 // live in $XDG_CONFIG_HOME/claude-cowork/bridge.json, read on every spawn:
 //   { "network": true,
-//     "readOnlyFiles": ["~/.clasprc-medical.json"] }
+//     "readOnlyFiles": ["~/.clasprc.json"] }
 // readOnlyFiles are bound read-only at the same path under the sandbox HOME,
-// so `~/.clasprc-medical.json` still resolves for a tool run in the sandbox.
+// so `~/.clasprc.json` still resolves for a tool run in the sandbox.
 // Like folders, they must be real paths with no symbolic link below the home
 // prefix. No connected folder may be, contain, or sit inside the opt-in file's
 // folder, the app's own state, this install, the usual credential stores, or a
@@ -75,7 +75,7 @@
 //
 // Size limits: each in-memory filesystem has a cap (constants below), so one
 // command can't fill RAM through /tmp. Processes' own memory and count are not
-// capped; that needs a cgroup (see BRIDGE_NOTES.md).
+// capped; that needs a cgroup, which this module does not set up.
 //
 // Differences from the VM that remain: Landlock refuses a delete with
 // "Permission denied" (EACCES), not "Operation not permitted"; there is no

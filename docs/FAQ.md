@@ -403,7 +403,7 @@ Status: the profile is covered by `tests/node/current-path/bwrap_sandbox.test.cj
 <details>
 <summary><strong>What can a claude.ai chat linked to this computer do here? (<code>device_bash</code>)</strong></summary>
 
-A claude.ai chat (for example on your phone) can be linked to this computer through Claude Desktop and run shell commands with `device_bash`. On macOS those run in the Cowork VM. Here they run in a bubblewrap sandbox built to match it. The sandbox is always on and independent of `CLAUDE_COWORK_SANDBOX`. If it can't be built, the command is **refused** (exit 126, `[bridge-sandbox]` and the reason on stderr) and nothing runs. `claude-desktop --doctor` warns at startup when that would happen.
+A claude.ai chat (claude.ai/code, or Claude on your phone) can be linked to this computer through Claude Desktop and run shell commands with `device_bash`. On macOS those run in the Cowork VM. Here they run in a bubblewrap sandbox built to match it. The sandbox is always on and independent of `CLAUDE_COWORK_SANDBOX`. If it can't be built, the command is **refused** (exit 126, `[bridge-sandbox]` and the reason on stderr) and nothing runs. `claude-desktop --doctor` warns at startup when that would happen.
 
 What a command sees:
 
@@ -417,10 +417,10 @@ Folders a chat can't connect: your home itself, shallow paths such as `/var/home
 Opt-ins live in `~/.config/claude-cowork/bridge.json` (a chat can't connect that folder, so it can't change them):
 
 ```json
-{ "network": true, "readOnlyFiles": ["~/.clasprc-medical.json"] }
+{ "network": true, "readOnlyFiles": ["~/.clasprc.json"] }
 ```
 
-- `"network": true` shares this computer's network with the sandbox. That is more than the internet: it reaches your LAN (a NAS, a router's admin page, printers) and every service listening on localhost, such as a local AI server or a TTS service on `127.0.0.1:3000`. There is no per-host allowlist. On kernels with Landlock ABI 6 (check with the doctor) the sandbox can't connect to abstract Unix sockets opened outside it, such as an X11 or D-Bus abstract socket; on older kernels it can, and the trace log says so.
+- `"network": true` shares this computer's network with the sandbox. That is more than the internet: it reaches your LAN (a NAS, a router's admin page, printers) and every service listening on localhost, such as a local AI server or a TTS service on `127.0.0.1:3000`. There is no per-host allowlist, so any linked chat with a folder connected can send that folder's contents anywhere. On kernels with Landlock ABI 6 (check with the doctor) the sandbox can't connect to abstract Unix sockets opened outside it, such as an X11 or D-Bus abstract socket; on older kernels it can, and the trace log says so.
 - `"readOnlyFiles"` makes single files available read-only at the same place under the sandbox `$HOME`, for tools that need a credential file. They must be real files under your home, not symbolic links.
 
 Files a chat writes into a connected folder are not sandboxed when **you** run them later: `package.json` scripts, a `Makefile`, `.git/hooks` (when the repository is inside the folder), `.envrc`, editor task files, shell scripts. The same is true on the official app. Read what changed before you run it.
@@ -431,6 +431,8 @@ Requirements: bubblewrap 0.10.0 or newer with unprivileged user namespaces, Land
 claude-desktop --doctor | grep -E 'device_bash|Automount'
 grep '\[bridge-sandbox\]' ~/.local/state/claude-cowork/logs/claude-swift-trace.log | tail -5   # mounts, network, refusals
 ```
+
+Before this sandbox, `device_bash` ran as plain host bash in the install directory, with your home, session bus and network, and never mounted the connected folders.
 
 Status: covered by `tests/node/current-path/bridge_sandbox.test.cjs`, including end-to-end runs under real bwrap and Landlock, and tested with a linked chat on Bazzite (Fedora Atomic) only. Reports from other distributions welcome.
 

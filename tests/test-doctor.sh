@@ -93,10 +93,11 @@ assert_eq "$(automount_patch_state "$TMP/bg")" absent "the Glob/Grep /home guard
 make_build "$TMP/bn" 'let t=/^\/(net|network)(\/|$)/;'
 assert_eq "$(automount_patch_state "$TMP/bn")" absent "an alternation without home is not flagged"
 
-# The real patcher flips it to patched.
+# The real patcher flips it to patched (the 1.x shape: every patcher
+# version matches it; the 5.x shape is covered in test-cowork-patch.sh).
 if command -v python3 >/dev/null 2>&1; then
-    python3 "$REPO_ROOT/enable-cowork.py" "$TMP/b5/index.chunk-TEST.js" --sweep >/dev/null 2>&1
-    assert_eq "$(automount_patch_state "$TMP/b5")" patched "after enable-cowork.py: patched"
+    python3 "$REPO_ROOT/enable-cowork.py" "$TMP/b1/index.chunk-TEST.js" --sweep >/dev/null 2>&1
+    assert_eq "$(automount_patch_state "$TMP/b1")" patched "after enable-cowork.py: patched"
 else
     pass "python3 missing: patcher round-trip skipped"
 fi
