@@ -6,7 +6,9 @@ device_request_delete_permission) safe and working on this unofficial build.
 
 - Status (2026-12-06): the laptop's install is checked out at `3784f77`
   (review fixes 1 to 3); doctor and the linked-chat checks passed there
-  (2026-12-05 Pacific). Next: open the pull requests (Bruce). Rollback points:
+  (2026-12-05 Pacific). Pull requests opened by Bruce on 2026-12-05:
+  automount #210, sandbox #211 (johnzfitch/claude-cowork-linux). Next:
+  CI and review on both. Rollback points:
   `~/claude-desktop-rollback-phase5.txt` (`b384cb0`) and, for the pre-bridge
   build, `~/claude-desktop-rollback-bridge.txt` (`c75696b`).
 - Dates: Phases 0 to 5 on 2026-12-05; review fixes on 2026-12-06.
@@ -823,5 +825,22 @@ No upstream pull request had been opened from `pr/device-bridge-sandbox`
   `BRIDGE_NOTES.md`.
 
 Descriptions: `claude/PR-device-bridge-sandbox.md` and
-`claude/PR-automount-5x.md` in the project. Open the sandbox one after the
-laptop check.
+`claude/PR-automount-5x.md` in the project.
+
+2026-12-05 (Pacific): Bruce opened both upstream, from the fork, with
+"Allow edits by maintainers" on:
+
+- #210 `fix(enable-cowork): match the 5.x automount alternation
+  (net|home|network)`, from `pr/automount-5x` (`b539a91`, 1 commit,
+  2 files).
+- #211 `feat(bridge): sandbox device_bash from linked claude.ai chats like
+  the Cowork VM`, from `pr/device-bridge-sandbox-v2` (`0d36ba3`, 8
+  commits, 10 files); its body links #210.
+
+Pushing to either branch now updates its pull request; change them only
+on purpose. `pr/device-bridge-sandbox` (`f27bbb7`) is unused; delete it
+once #211 is settled. The laptop stays on `fix/device-bridge` until both
+merge, then moves back to upstream `master`. Likely review point:
+CONTRIBUTING calls `exec_capability_registry` "the only exec admission
+point", and `rcw-*` spawns start bwrap outside it (said in #211's
+security section).
