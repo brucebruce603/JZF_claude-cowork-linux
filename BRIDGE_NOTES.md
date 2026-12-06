@@ -488,12 +488,22 @@ compat-pins 14, cowork-patch 137, doctor 28 (new), extract-swap 10,
 launcher-flags 14, launcher-sync 16, pkgbuild-disclaimer 33,
 install-paths stage 1: 6; all pass, as root and as an unprivileged user.
 
-### Laptop check (step 6) — **not yet run**
+### Laptop check (step 6) — **started; chat checks not yet run**
 
 The Landlock helper from `b384cb0` onward has not run on the laptop (the
 only run after it had delete permission granted, which skips the helper).
 Steps for Bruce: `claude/device-bridge-laptop-check.md` in the project.
 Record results here as "confirmed by test".
+
+2026-12-05, steps 1 to 4 on the laptop: test folder
+`~/claude-bridge-test-b` made, rollback point `b384cb0` saved in
+`~/claude-desktop-rollback-phase5.txt`, install checked out at `fa48ed9`.
+`claude-desktop --doctor`: `[OK] Automount patch: applied`, `[OK]
+device_bash sandbox: bubblewrap, Landlock and python3 ready`, 21 passed,
+2 warnings, 0 failed. **confirmed by test**. The app relaunched on
+`fa48ed9`; the launch log still shows the known `readProcessFootprints`
+warning (open item, unrelated). Still to do: the linked-chat checks
+(steps 5 to 7).
 
 ### Process memory and count: cgroup option (evaluated, not built)
 
@@ -628,8 +638,10 @@ No upstream pull request had been opened from `pr/device-bridge-sandbox`
   719 pass as root and unprivileged; all shell suites pass; the two PR
   branches merge cleanly.
 - `pr/device-bridge-sandbox` (`f27bbb7`) is unchanged: replacing it with
-  `-v2` is the one force-push, waiting for Bruce's OK. Opening the pull
-  request from `-v2` instead needs no force-push.
+  `-v2` is the one force-push. Opening the pull request from `-v2`
+  instead needs no force-push.
+- 2026-12-05: Bruce will push and open the pull requests himself, later.
+  Nothing force-pushed; no pull request opened yet.
 
 Descriptions: `claude/PR-device-bridge-sandbox.md` and
 `claude/PR-automount-5x.md` in the project. Open the sandbox one after the
