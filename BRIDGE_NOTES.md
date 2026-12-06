@@ -4,10 +4,9 @@ Working notes for making the claude.ai "remote-devices" bridge (get_device_info,
 device_list_dir, device_request_folder_access, device_bash,
 device_request_delete_permission) safe and working on this unofficial build.
 
-- Status (2026-12-06): the laptop runs `fix/device-bridge` at `fa48ed9`
-  (Phase 5; doctor passed there, linked-chat checks not yet run).
-  Review fixes 1 to 3 (below) are on `fix/device-bridge` at `171e5a8` or
-  later and tested in the cloud workspace only. Rollback points:
+- Status (2026-12-06): the laptop's install is checked out at `3784f77`
+  (review fixes 1 to 3); doctor passed there. Linked-chat checks not yet
+  run on any build after `b384cb0`. Rollback points:
   `~/claude-desktop-rollback-phase5.txt` (`b384cb0`) and, for the pre-bridge
   build, `~/claude-desktop-rollback-bridge.txt` (`c75696b`).
 - Dates: Phases 0 to 5 on 2026-12-05; review fixes on 2026-12-06.
@@ -510,6 +509,18 @@ device_bash sandbox: bubblewrap, Landlock and python3 ready`, 21 passed,
 `fa48ed9`; the launch log still shows the known `readProcessFootprints`
 warning (open item, unrelated). Still to do: the linked-chat checks
 (steps 5 to 7).
+
+2026-12-05 (Pacific), the rewritten check (review fixes), steps 1 to 5:
+`~/claude-bridge-test-b/private/secret.txt` made; rollback point
+`fa48ed9` saved in `~/claude-desktop-rollback-review.txt`, `git status
+--untracked-files=no` clean; no `bridge.json` existed, so a new one holds
+only `"refuse": ["~/claude-bridge-test-b/private"]` (step 8 removes it);
+install checked out at `3784f77`. `claude-desktop --doctor`: `[OK]
+Automount patch: applied`, `[OK] device_bash sandbox: bubblewrap,
+Landlock and python3 ready`, 21 passed, 2 warnings, 0 failed. So the
+doctor probe, which now builds a hidden folder and a hidden file, works
+on bubblewrap 0.13.1. **confirmed by test**. Still to do: relaunch and
+the linked-chat checks (steps 6 to 8).
 
 ## Review fixes (2026-12-06)
 
